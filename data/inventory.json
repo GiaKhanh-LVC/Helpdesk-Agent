@@ -1,0 +1,122 @@
+[
+  {
+    "product_id": "SP001",
+    "sku": "ELEC-HP-001",
+    "name": "Tai nghe Bluetooth Sony WH-1000XM5",
+    "category": "Thiết bị âm thanh",
+    "price": 7490000,
+    "stock": 18,
+    "warehouse": "HCM-Q7",
+    "status": "in_stock"
+  },
+  {
+    "product_id": "SP002",
+    "sku": "ELEC-KB-002",
+    "name": "Bàn phím cơ Keychron K2 Pro",
+    "category": "Phụ kiện máy tính",
+    "price": 2350000,
+    "stock": 32,
+    "warehouse": "HN-CG",
+    "status": "in_stock"
+  },
+  {
+    "product_id": "SP003",
+    "sku": "ELEC-MS-003",
+    "name": "Chuột không dây Logitech MX Master 3S",
+    "category": "Phụ kiện máy tính",
+    "price": 2490000,
+    "stock": 5,
+    "warehouse": "HCM-Q7",
+    "status": "low_stock"
+  },
+  {
+    "product_id": "SP004",
+    "sku": "ELEC-MN-004",
+    "name": "Màn hình Dell UltraSharp U2723QE 27 inch 4K",
+    "category": "Màn hình",
+    "price": 13900000,
+    "stock": 0,
+    "warehouse": "HCM-Q7",
+    "status": "out_of_stock"
+  },
+  {
+    "product_id": "SP005",
+    "sku": "HOME-AF-005",
+    "name": "Nồi chiên không dầu Philips HD9270/90 6.2L",
+    "category": "Gia dụng",
+    "price": 3290000,
+    "stock": 14,
+    "warehouse": "HN-CG",
+    "status": "in_stock"
+  },
+  {
+    "product_id": "SP006",
+    "sku": "HOME-VC-006",
+    "name": "Robot hút bụi Roborock S8",
+    "category": "Gia dụng",
+    "price": 11500000,
+    "stock": 7,
+    "warehouse": "HCM-Q7",
+    "status": "in_stock"
+  },
+  {
+    "product_id": "SP007",
+    "sku": "ACC-PB-007",
+    "name": "Sạc dự phòng Anker PowerCore 20000mAh 65W",
+    "category": "Phụ kiện điện thoại",
+    "price": 1450000,
+    "stock": 45,
+    "warehouse": "DN-HC",
+    "status": "in_stock"
+  },
+  {
+    "product_id": "SP008",
+    "sku": "ACC-HB-008",
+    "name": "Hub chuyển đổi USB-C Ugreen 7-in-1",
+    "category": "Phụ kiện máy tính",
+    "price": 690000,
+    "stock": 60,
+    "warehouse": "HCM-Q7",
+    "status": "in_stock"
+  },
+  {
+    "product_id": "SP009",
+    "sku": "ELEC-SW-009",
+    "name": "Đồng hồ thông minh Garmin Venu 3",
+    "category": "Thiết bị đeo",
+    "price": 10990000,
+    "stock": 3,
+    "warehouse": "HN-CG",
+    "status": "low_stock"
+  },
+  {
+    "product_id": "SP010",
+    "sku": "HOME-AP-010",
+    "name": "Máy lọc không khí Xiaomi Smart Air Purifier 4",
+    "category": "Gia dụng",
+    "price": 3490000,
+    "stock": 22,
+    "warehouse": "HCM-Q7",
+    "status": "in_stock"
+  },
+  {
+    "product_id": "SP011",
+    "sku": "ACC-BG-011",
+    "name": "Balo laptop Tomtoc 15.6 inch chống sốc",
+    "category": "Phụ kiện máy tính",
+    "price": 1290000,
+    "stock": 0,
+    "warehouse": "DN-HC",
+    "status": "out_of_stock"
+  },
+  {
+    "product_id": "SP012",
+    "sku": "ELEC-SP-012",
+    "name": "Loa Bluetooth Marshall Emberton II",
+    "category": "Thiết bị âm thanh",
+    "price": 3990000,
+    "stock": 11,
+    "warehouse": "HCM-Q7",
+    "status": "in_stock"
+  }
+]
