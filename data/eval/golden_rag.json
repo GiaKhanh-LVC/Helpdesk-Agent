@@ -1,0 +1,50 @@
+[
+  {
+    "id": "rag_01",
+    "query": "Tôi mua hàng bị lỗi kỹ thuật thì được đổi trả trong bao nhiêu ngày?",
+    "expected_docs": ["01_return_refund_policy.md"],
+    "expected_keywords": ["7 ngày", "lỗi kỹ thuật"]
+  },
+  {
+    "id": "rag_02",
+    "query": "Hoàn tiền qua thẻ tín dụng Visa mất bao lâu thì nhận được?",
+    "expected_docs": ["01_return_refund_policy.md", "05_cancellation_policy.md"],
+    "expected_keywords": ["5–7 ngày làm việc", "thẻ tín dụng"]
+  },
+  {
+    "id": "rag_03",
+    "query": "Đơn hàng bao nhiêu tiền thì được miễn phí vận chuyển?",
+    "expected_docs": ["02_shipping_delivery_policy.md"],
+    "expected_keywords": ["500.000đ", "Miễn phí vận chuyển"]
+  },
+  {
+    "id": "rag_04",
+    "query": "Khi nhận hàng COD tôi có được mở seal cắm điện thử trước không?",
+    "expected_docs": ["02_shipping_delivery_policy.md"],
+    "expected_keywords": ["kiểm tra ngoại quan", "Không hỗ trợ cắm điện dùng thử"]
+  },
+  {
+    "id": "rag_05",
+    "query": "Bàn phím cơ và chuột được bảo hành bao lâu, có 1 đổi 1 không?",
+    "expected_docs": ["03_warranty_policy.md"],
+    "expected_keywords": ["12 tháng", "1 đổi 1 trong 30 ngày"]
+  },
+  {
+    "id": "rag_06",
+    "query": "Tôi muốn xuất hóa đơn VAT cho công ty thì cần gửi thông tin khi nào?",
+    "expected_docs": ["04_payment_invoice_policy.md"],
+    "expected_keywords": ["24 giờ", "Mã số thuế"]
+  },
+  {
+    "id": "rag_07",
+    "query": "Đơn hàng đang ở trạng thái shipping thì có hủy trực tiếp được không?",
+    "expected_docs": ["05_cancellation_policy.md"],
+    "expected_keywords": ["không hỗ trợ hủy trực tiếp", "từ chối nhận hàng"]
+  },
+  {
+    "id": "rag_08",
+    "query": "Khách hàng hạng Vàng (Gold) được giảm giá bao nhiêu phần trăm?",
+    "expected_docs": ["06_faq_membership_voucher.md"],
+    "expected_keywords": ["20.000.000đ", "5%"]
+  }
+]
