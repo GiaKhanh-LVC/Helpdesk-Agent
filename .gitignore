@@ -1,1 +1,5 @@
 .env
+data/index/
+__pycache__/
+*.pyc
+.pytest_cache/

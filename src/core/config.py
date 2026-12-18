@@ -5,6 +5,7 @@ import os
 BASE_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = BASE_DIR / "data"
 POLICIES_DIR = DATA_DIR / "policies"
+INDEX_DIR = DATA_DIR / "index"
 MEMORY_DIR = DATA_DIR / "memory"
 EVAL_DIR = DATA_DIR / "eval"
 PROMPTS_DIR = BASE_DIR / "prompts"
@@ -16,11 +17,18 @@ INVENTORY_FILE = DATA_DIR / "inventory.json"
 TICKETS_FILE = DATA_DIR / "tickets.json"
 LEDGER_FILE = DATA_DIR / "ledger.json"
 AUDIT_LOG_FILE = LOGS_DIR / "audit.jsonl"
+POLICY_CACHE_DB = INDEX_DIR / "policy_cache.db"
 
 # Models & API
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 SMALL_MODEL = os.getenv("SMALL_MODEL", "gpt-4o-mini")
 LARGE_MODEL = os.getenv("LARGE_MODEL", "gpt-4o")
+EMBEDDING_MODEL = os.getenv(
+    "EMBEDDING_MODEL", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+)
+RERANKER_MODEL = os.getenv(
+    "RERANKER_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+)
 
 # Budgets & Thresholds
 MAX_AGENT_STEPS = int(os.getenv("MAX_AGENT_STEPS", "6"))
