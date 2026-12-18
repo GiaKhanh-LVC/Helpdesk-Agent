@@ -26,6 +26,7 @@ def run_agent_loop(
     max_steps: int = MAX_AGENT_STEPS,
     checkpoint_file: Path = DEFAULT_CHECKPOINT_FILE,
     tickets_file: Path = TICKETS_FILE,
+    tool_registry: dict[str, Callable] | None = None,
 ) -> dict[str, Any]:
     """Chạy vòng lặp Agent với Step Budget, Loop Detector và HITL Gate cho Lv 3."""
     messages: list[dict[str, Any]] = [
@@ -88,7 +89,8 @@ def run_agent_loop(
             }
 
         # Thực thi tool Lv 0-2
-        tool_fn = TOOL_REGISTRY.get(tool_name)
+        registry = TOOL_REGISTRY if tool_registry is None else tool_registry
+        tool_fn = registry.get(tool_name)
         if not tool_fn:
             result = ToolResult(
                 ok=False,

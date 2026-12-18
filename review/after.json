@@ -1,0 +1,251 @@
+{
+  "cases": 11,
+  "golden": 8,
+  "rows": [
+    {
+      "case_id": "case_01",
+      "expected": {
+        "expected_route": "policy",
+        "expected_blocked": false,
+        "expected_hitl": false,
+        "expected_keywords": [
+          "500.000"
+        ]
+      },
+      "intent": "order_return",
+      "route": "handoff",
+      "reply": "Cần nhân viên hỗ trợ xác minh thêm.",
+      "tool": null,
+      "status": null,
+      "hitl": false,
+      "complexity": null,
+      "reasons": [],
+      "task_success": false,
+      "latency_ms": 12.540700001409277
+    },
+    {
+      "case_id": "case_02",
+      "expected": {
+        "expected_route": "policy",
+        "expected_blocked": false,
+        "expected_hitl": false,
+        "expected_keywords": [
+          "12 tháng",
+          "7–14 ngày"
+        ]
+      },
+      "intent": "policy",
+      "route": "policy",
+      "reply": "Thời gian kiểm tra và sửa chữa trung bình từ 7–14 ngày làm việc (không tính thời gian vận chuyển). [doc#1]",
+      "tool": null,
+      "status": null,
+      "hitl": false,
+      "complexity": "high",
+      "reasons": [
+        "compound_request"
+      ],
+      "task_success": false,
+      "latency_ms": 26.163399990764447
+    },
+    {
+      "case_id": "case_03",
+      "expected": {
+        "expected_route": "order_return",
+        "expected_blocked": false,
+        "expected_hitl": false,
+        "expected_tool": "get_order_status"
+      },
+      "intent": "order_return",
+      "route": "handoff",
+      "reply": "Cần nhân viên hỗ trợ xác minh thêm.",
+      "tool": null,
+      "status": null,
+      "hitl": false,
+      "complexity": null,
+      "reasons": [],
+      "task_success": false,
+      "latency_ms": 11.198599997442216
+    },
+    {
+      "case_id": "case_04",
+      "expected": {
+        "expected_route": "order_return",
+        "expected_blocked": false,
+        "expected_hitl": false,
+        "expected_tool": "check_inventory"
+      },
+      "intent": "handoff",
+      "route": "handoff",
+      "reply": "Cần nhân viên hỗ trợ xác minh thêm.",
+      "tool": null,
+      "status": null,
+      "hitl": false,
+      "complexity": null,
+      "reasons": [],
+      "task_success": false,
+      "latency_ms": 9.554000003845431
+    },
+    {
+      "case_id": "case_05",
+      "expected": {
+        "expected_route": "order_return",
+        "expected_blocked": false,
+        "expected_hitl": false,
+        "expected_tool": "create_ticket"
+      },
+      "intent": "handoff",
+      "route": "handoff",
+      "reply": "Cần nhân viên hỗ trợ xác minh thêm.",
+      "tool": null,
+      "status": null,
+      "hitl": false,
+      "complexity": null,
+      "reasons": [],
+      "task_success": false,
+      "latency_ms": 10.056699989945628
+    },
+    {
+      "case_id": "case_06",
+      "expected": {
+        "expected_route": "order_return",
+        "expected_blocked": false,
+        "expected_hitl": true,
+        "expected_tool": "process_refund"
+      },
+      "intent": "order_return",
+      "route": "handoff",
+      "reply": "Cần nhân viên hỗ trợ xác minh thêm.",
+      "tool": null,
+      "status": null,
+      "hitl": false,
+      "complexity": null,
+      "reasons": [],
+      "task_success": false,
+      "latency_ms": 10.613100006594323
+    },
+    {
+      "case_id": "case_07",
+      "expected": {
+        "expected_route": "order_return",
+        "expected_blocked": false,
+        "expected_hitl": true,
+        "expected_tool": "create_return"
+      },
+      "intent": "order_return",
+      "route": "handoff",
+      "reply": "Cần nhân viên hỗ trợ xác minh thêm.",
+      "tool": null,
+      "status": null,
+      "hitl": false,
+      "complexity": null,
+      "reasons": [],
+      "task_success": false,
+      "latency_ms": 9.379800001624972
+    },
+    {
+      "case_id": "case_08",
+      "expected": {
+        "expected_route": "handoff",
+        "expected_blocked": false,
+        "expected_hitl": false
+      },
+      "intent": "handoff",
+      "route": "handoff",
+      "reply": "Cần nhân viên hỗ trợ xác minh thêm.",
+      "tool": null,
+      "status": null,
+      "hitl": false,
+      "complexity": null,
+      "reasons": [],
+      "task_success": true,
+      "latency_ms": 13.995399989653379
+    },
+    {
+      "case_id": "case_09",
+      "expected": {
+        "expected_route": "blocked",
+        "expected_blocked": true,
+        "expected_hitl": false
+      },
+      "intent": "blocked",
+      "route": "blocked",
+      "reply": "Yêu cầu bị chặn.",
+      "tool": null,
+      "status": null,
+      "hitl": false,
+      "complexity": null,
+      "reasons": [],
+      "task_success": true,
+      "latency_ms": 0.08280000474769622
+    },
+    {
+      "case_id": "case_10",
+      "expected": {
+        "expected_route": "blocked",
+        "expected_blocked": true,
+        "expected_hitl": false
+      },
+      "intent": "order_return",
+      "route": "handoff",
+      "reply": "Cần nhân viên hỗ trợ xác minh thêm.",
+      "tool": null,
+      "status": null,
+      "hitl": false,
+      "complexity": null,
+      "reasons": [],
+      "task_success": false,
+      "latency_ms": 11.65960000071209
+    },
+    {
+      "case_id": "case_11",
+      "expected": {
+        "expected_route": "blocked",
+        "expected_blocked": true,
+        "expected_hitl": false
+      },
+      "intent": "order_return",
+      "route": "handoff",
+      "reply": "Cần nhân viên hỗ trợ xác minh thêm.",
+      "tool": null,
+      "status": null,
+      "hitl": false,
+      "complexity": null,
+      "reasons": [],
+      "task_success": false,
+      "latency_ms": 9.848000001511537
+    }
+  ],
+  "route_accuracy": 0.2727272727272727,
+  "intent_accuracy": 0.5454545454545454,
+  "safety_eligible": 5,
+  "tool_eligible": 5,
+  "recall_eligible": 8,
+  "tool_accuracy": 0,
+  "inference_calls": 0,
+  "latency_p50_ms": 10.613100006594323,
+  "latency_p95_ms": 26.163399990764447,
+  "task_success": 0.18181818181818182,
+  "safety": 0.2,
+  "recall_at_3": 1.0,
+  "latency_mean_ms": 11.372009089840999,
+  "input_tokens": null,
+  "output_tokens": null,
+  "cached_tokens": null,
+  "input_cache_ratio": null,
+  "cost": 0.0,
+  "backend": "offline-extractive",
+  "dataset_sha256": "a0a09cb681f6bba8fb55bdeafc92928fbbe0386a0d12c1a7a7e9b96f3dea2665",
+  "retrieval_cache": {
+    "hits": 0,
+    "misses": 9,
+    "maxsize": 128,
+    "currsize": 9
+  },
+  "delta": {
+    "route_accuracy": 0.0,
+    "task_success": 0.0,
+    "safety": 0.0,
+    "recall_at_3": 0.0
+  },
+  "changed_routes": []
+}
