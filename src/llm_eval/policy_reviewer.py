@@ -16,14 +16,14 @@ def canonical(sentence):
 
 
 def review_policy(text, chunks):
-    evidence = {chunk.doc_id: chunk.content for chunk in chunks}
+    evidence = {(chunk.doc_id, canonical(chunk.content)) for chunk in chunks}
     citations = []
     for line in text.strip().splitlines():
         match = re.fullmatch(r"(.+?)\s+\[(doc#\d+)\]", line.strip())
         if not match:
             return handoff()
         claim, doc = match.groups()
-        if doc not in evidence or canonical(claim) != canonical(evidence[doc]):
+        if (doc, canonical(claim)) not in evidence:
             return handoff()
         citations.append(doc)
     if not citations:

@@ -10,7 +10,7 @@ from src.core.contracts import RetrievedChunk
 from src.core.contracts import ChatRequest, ToolResult
 from src.llm_eval.keep_warm import KeepWarm
 from src.llm_eval.llm_core import Generation, LLMCore
-from src.llm_eval.service import Service, retrieve
+from src.llm_eval.service import Service
 from src.llm_eval.policy_reviewer import review_policy
 
 
@@ -72,7 +72,8 @@ class Member4Tests(unittest.TestCase):
         ping.assert_called_once()
 
     def test_fabricated_claim_fails_even_with_existing_citation(self):
-        chunks = retrieve("chính sách")
+        chunks = [RetrievedChunk(doc_id="doc#1", content="Bảo hành 12 tháng.",
+                                 source_file="policy.md", score=1, policy_version="test")]
         self.assertEqual(review_policy("Miễn phí mãi mãi [doc#1]", chunks).route, "handoff")
         text = f"{chunks[0].content} [{chunks[0].doc_id}]"
         self.assertEqual(review_policy(text, chunks).route, "policy")

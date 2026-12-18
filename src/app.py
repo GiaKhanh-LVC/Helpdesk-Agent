@@ -13,8 +13,11 @@ def create_app(service=None, keep_warm=None, interval_seconds=300):
 
     @asynccontextmanager
     async def lifespan(app):
-        with scheduler(keep_warm, interval_seconds):
-            yield
+        try:
+            with scheduler(keep_warm, interval_seconds):
+                yield
+        finally:
+            service.backend.close()
 
     app = FastAPI(lifespan=lifespan)
 

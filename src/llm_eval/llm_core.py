@@ -60,6 +60,19 @@ class LLMCore:
         if not 0 <= self.reserve < budget:
             raise ValueError("Invalid reply reserve")
 
+    def select_tool(self, message, history, candidate):
+        """The offline planner accepts a grounded action. Providers may decline it."""
+        if self.provider is None:
+            return candidate
+        context = dict(message=message, history=history, candidate=candidate)
+        complexity, _ = RoutingPolicy().classify(context)
+        try:
+            decision = self.generate('Return JSON {"tool": <candidate or null>}.', context, complexity)
+            value = json.loads(decision.text)
+        except (ValueError, TypeError):
+            return None
+        return candidate if isinstance(value, dict) and value.get("tool") == candidate else None
+
     def generate(self, prefix, dynamic_context, complexity):
         model = LARGE_MODEL if complexity in ("high", "complex", "large") else SMALL_MODEL
         context = dict(dynamic_context)
@@ -78,7 +91,7 @@ class LLMCore:
         if self.provider:
             return self.provider(model=model, prefix=prefix, context=body)
         chunks = context["chunks"]
-        reply = f'{chunks[0]["content"]} [{chunks[0]["doc_id"]}]' if chunks else ""
+        reply = "\n".join(f'{ch["content"]} [{ch["doc_id"]}]' for ch in chunks[:2])
         return Generation(reply, model, cost=0.0)
 
 
