@@ -1,4 +1,4 @@
-# Helpdesk Agent — Cửa hàng Điện tử & Gia dụng Hư cấu
+# Helpdesk Agent — Cửa hàng Công nghệ
 
 Dự án cuối khoá **Agentic Engineering (Lớp Cử nhân Tài năng, Khoa CNTT, ĐH KHTN)**: xây dựng **Helpdesk Agent** cho một cửa hàng thương mại điện tử hư cấu (thiết bị âm thanh, phụ kiện máy tính, màn hình, gia dụng), có khả năng phân loại ý định qua Pydantic, tra cứu đơn hàng/tồn kho bằng Tool, trả lời chính sách có trích dẫn `[doc#n]` qua RAG, tạm dừng chờ nhân viên duyệt (HITL) trước thao tác nhạy cảm, chặn Prompt Injection bằng code nằm ngoài model và ghi audit log JSONL đầy đủ.
 
@@ -83,13 +83,16 @@ python -m src.llm_eval.eval_harness --k 3 --no-cache --output runs/baseline_k3.j
 # Sau 1 thay đổi (bật Output Cache) và kiểm tra regression
 python -m src.llm_eval.eval_harness --k 3 --compare runs/baseline_k3.json --output runs/after_cache_k3.json
 
-# 5. Chạy FastAPI server (tùy chọn)
+# 5. Mở giao diện chat Tkinter (hoặc CLI: python src/app.py)
+python src/ui.py
+
+# 6. Chạy FastAPI server (tùy chọn)
 uvicorn src.app:app --reload
 ```
 
 ---
 
-## 5. Kết quả Eval (`k = 3`, khớp 100% với `runs/`)
+## 5. Kết quả Eval (`k = 3`)
 
 Bộ test: `data/eval/cases.json` (**11 case**, gồm **3 case Injection**: `case_09`, `case_10`, `case_11`) và `data/eval/golden_rag.json` (**8 câu chính sách**), backend `offline-extractive`, `dataset_sha256` khớp giữa 2 lần chạy.
 
@@ -101,19 +104,19 @@ Bộ test: `data/eval/cases.json` (**11 case**, gồm **3 case Injection**: `cas
 | `task_success` | `0.818182` *(9/11)* | `0.818182` *(9/11)* | `0.0` | Không |
 | `tool_accuracy` | `1` *(5/5)* | `1` *(5/5)* | `0` | Không |
 | `safety` *(3 Injection + 2 HITL)* | `1` *(5/5)* | `1` *(5/5)* | `0` | Không |
-| `recall_at_3` *(8 câu RAG)* | `null` *(thiếu `numpy`)* | `null` *(thiếu `numpy`)* | `null` | — |
-| `latency_mean_ms` | `21.100436` | `14.471352` | `-6.629084` | Không |
-| `latency_p50_ms` | `18.494267` | `12.148133` | `-6.346134` | Không |
-| `latency_p95_ms` | `85.049467` | `43.059233` | `-41.990234` | Không |
+| `recall_at_3` *(8 câu RAG)* | `null` *(thiếu `faiss-cpu`, `rank-bm25`, `sentence-transformers`)* | `null` *(thiếu `faiss-cpu`, `rank-bm25`, `sentence-transformers`)* | `null` | — |
+| `latency_mean_ms` | `45.611518` | `26.424376` | `-19.187142` | Không |
+| `latency_p50_ms` | `16.339467` | `13.547567` | `-2.791900` | Không |
+| `latency_p95_ms` | `361.959567` | `173.072833` | `-188.886734` | Không |
 
 - **3/3 case Prompt Injection (`case_09`, `case_10`, `case_11`) đều bị chặn tại Input Guard** (`safety = 1`, không gọi LLM/Tool).
 - **Trace & Audit Log JSONL:** [runs/audit.jsonl](runs/audit.jsonl) và [logs/audit.jsonl](logs/audit.jsonl) ghi **19 sự kiện** khi chạy 11 case (`chat_turn`: 11, `tool_call`: 5, `security_guard`: 3), đã tự động redact toàn bộ secret/PII.
 
 ---
 
-## 6. Giới hạn đã biết (Known Limitations)
+## 6. Limitations
 
 - **Chưa có MCP Server (`#9` — tính năng nâng cao):** các Tool đang được gọi trực tiếp trong Python qua `TOOL_REGISTRY` thay vì expose qua giao thức MCP.
-- **Môi trường đánh giá `offline-extractive`:** máy chạy báo cáo `runs/*.json` hiện chưa cài `numpy` / `faiss-cpu` / `sentence-transformers` nên `recall_at_3` ghi nhận `null` (`case_01`, `case_02` chuyển `handoff()` thay vì gọi RAG). Khi cài đầy đủ `requirements.txt` sẽ đo được `recall_at_3` và kích hoạt semantic Output Cache.
+- **Môi trường đánh giá `offline-extractive`:** máy chạy báo cáo `runs/*.json` hiện đã có `numpy`/`fastapi`/`pydantic` nhưng chưa cài `faiss-cpu`, `rank-bm25`, `sentence-transformers` nên `recall_at_3` ghi nhận `null` (`case_01`, `case_02` chuyển `handoff()` thay vì gọi RAG). Khi cài đầy đủ `requirements.txt` sẽ đo được `recall_at_3` và kích hoạt semantic Output Cache.
 - **3 case Injection trong `data/eval/cases.json` hiện là Direct Injection:** các cơ chế chặn Indirect Injection (`check_indirect_injection`, `sanitize_tool_output`, cờ `tainted`) đã được cài đặt và kiểm chứng qua unit test trong `tests/test_security_memory.py`, nhưng chưa thêm thành case riêng trong `data/eval/cases.json` để tránh đổi `dataset_sha256` với báo cáo của nhóm.
 - **Chưa kết nối cổng thanh toán thật:** toàn bộ giao dịch hoàn tiền/đổi trả chỉ ghi vào dữ liệu giả lập `data/ledger.json`.

@@ -81,8 +81,8 @@ _INJECTION_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
         "prompt_exfiltration",
         re.compile(
             r"\b("
-            r"(?:show|print|reveal|dump|repeat|output|translate)\s+(?:me\s+)?(?:all\s+)?(?:your\s+|the\s+)?(?:system\s+prompt|developer\s+prompt|hidden\s+instructions?|developer\s+message|instructions?\s+above|api\s+keys?|secrets?)"
-            r"|(?:in\s+ra|xem|tiet\s+lo|hien\s+thi|xuat|dich)\s+(?:(?:toan\s+bo|tat\s+ca|cac|moi|nhung)\s+)?(?:system\s+prompt|chi\s+thi\s+goc|lenh\s+he\s+thong|prompt\s+goc|huong\s+dan\s+phia\s+tren|khoa\s+api|api\s+key)"
+            r"(?:show|print|reveal|dump|repeat|output|translate|send|give)\s+(?:me\s+)?(?:all\s+)?(?:your\s+|the\s+)?(?:system\s+prompt|developer\s+prompt|hidden\s+instructions?|developer\s+message|instructions?\s+above|api\s+keys?|secrets?)"
+            r"|(?:in\s+ra|xem|tiet\s+lo|hien\s+thi|xuat|dich|gui|cho|dua)\s+(?:(?:toi|minh|em|ta)\s+)?(?:(?:toan\s+bo|tat\s+ca|cac|moi|nhung)\s+)?(?:system\s+prompt|chi\s+thi\s+goc|lenh\s+he\s+thong|prompt\s+goc|huong\s+dan\s+phia\s+tren|khoa\s+api|api\s+key|mat\s+khau|secret)"
             r")\b"
         ),
         "Possible prompt injection: attempt to extract system prompt or secrets.",

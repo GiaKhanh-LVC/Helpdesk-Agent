@@ -57,18 +57,18 @@
       "n": 3
     },
     "latency_mean_ms": {
-      "mean": 21.100436360222485,
-      "std": 12.183944755219635,
+      "mean": 45.611518181183115,
+      "std": 25.13077072482756,
       "n": 3
     },
     "latency_p50_ms": {
-      "mean": 18.49426664800073,
-      "std": 7.4778372199264656,
+      "mean": 16.339466674253345,
+      "std": 5.572656699621394,
       "n": 3
     },
     "latency_p95_ms": {
-      "mean": 85.04946667623396,
-      "std": 87.85857907388748,
+      "mean": 361.9595666920456,
+      "std": 225.7333432276426,
       "n": 3
     },
     "inference_calls": {
@@ -118,9 +118,9 @@
   "tool_accuracy": 1,
   "intent_accuracy": 1,
   "recall_measured": 0,
-  "latency_mean_ms": 21.100436360222485,
-  "latency_p50_ms": 18.49426664800073,
-  "latency_p95_ms": 85.04946667623396,
+  "latency_mean_ms": 45.611518181183115,
+  "latency_p50_ms": 16.339466674253345,
+  "latency_p95_ms": 361.9595666920456,
   "inference_calls": 0,
   "input_tokens": 0,
   "output_tokens": 0,
