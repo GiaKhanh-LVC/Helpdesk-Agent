@@ -17,7 +17,6 @@ from src.core.config import (
 )
 from src.core.contracts import RetrievedChunk, RouteType
 from src.rag_cache.citation_checker import verify_citations
-from src.rag_cache.ingest import get_embedding_model
 
 
 class CacheHit(BaseModel):
@@ -83,6 +82,7 @@ class PolicyOutputCache:
         return hashlib.sha256(raw).hexdigest()
 
     def _encode_query(self, query: str) -> np.ndarray:
+        from src.rag_cache.ingest import get_embedding_model
         model = get_embedding_model(self.embedding_model_name)
         vec = model.encode(
             [query],
