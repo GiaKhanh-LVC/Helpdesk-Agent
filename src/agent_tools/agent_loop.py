@@ -4,11 +4,12 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
-from src.core.config import MAX_AGENT_STEPS, TICKETS_FILE
+from src.core.config import AUDIT_LOG_FILE, MAX_AGENT_STEPS, TICKETS_FILE
 from src.core.contracts import IntentSchema, ToolResult
 from src.agent_tools.handoff import create_handoff_packet
 from src.agent_tools.hitl_checkpoint import DEFAULT_CHECKPOINT_FILE, interrupt
 from src.agent_tools.local_tools import HIGH_IMPACT_TOOLS, TOOL_REGISTRY
+from src.security_memory.audit_logger import log_tool_call
 from src.security_memory.redactor import sanitize_tool_output
 from src.security_memory.tool_guard import (
     DEFAULT_TOOL_POLICIES,
@@ -34,14 +35,40 @@ def run_agent_loop(
     tickets_file: Path = TICKETS_FILE,
     tool_registry: dict[str, Callable] | None = None,
     security_ctx: SecurityContext | None = None,
+    audit_log_path: Path | None = AUDIT_LOG_FILE,
 ) -> dict[str, Any]:
-    """Chạy vòng lặp Agent với Step Budget, Loop Detector, Tool Guard (Taint Tracking) và HITL Gate."""
+    """Chạy vòng lặp Agent với Step Budget, Loop Detector, Tool Guard, HITL Gate và Audit Log JSONL."""
     ctx = security_ctx or SecurityContext(session_id=session_id, customer_id=user_id)
     messages: list[dict[str, Any]] = [
         {"role": "user", "content": user_message, "intent": intent.model_dump()}
     ]
     seen_calls: set[str] = set()
     tool_history: list[dict[str, Any]] = []
+
+    def _audit(
+        tool_name: str,
+        args: dict[str, Any],
+        result: dict[str, Any],
+        *,
+        blocked: bool,
+        decision: dict[str, Any] | None = None,
+        indirect_scan: dict[str, Any] | None = None,
+        hitl_decision: str | None = None,
+    ) -> None:
+        if audit_log_path is None:
+            return
+        log_tool_call(
+            session_id=session_id,
+            tool_name=tool_name,
+            args=args,
+            result=result,
+            tainted=ctx.tainted,
+            blocked=blocked,
+            decision=decision,
+            indirect_scan=indirect_scan,
+            hitl_decision=hitl_decision,
+            path=audit_log_path,
+        )
 
     for step in range(1, max_steps + 1):
         decision = call_llm(messages)
@@ -86,6 +113,13 @@ def run_agent_loop(
                 error=auth.reason,
                 hint="Từ chối thực thi và kiểm tra lại phạm vi dữ liệu.",
             )
+            _audit(
+                tool_name,
+                tool_args,
+                blocked_res.model_dump(),
+                blocked=True,
+                decision=auth.to_dict(),
+            )
             tool_history.append({"tool": tool_name, "args": tool_args, "result": blocked_res.model_dump()})
             return {
                 "status": "blocked",
@@ -105,6 +139,14 @@ def run_agent_loop(
                 reason=auth.reason if auth.action == "require_approval" else f"Yêu cầu duyệt tác vụ Lv 3: {tool_name}",
                 checkpoint_file=checkpoint_file,
             )
+            _audit(
+                tool_name,
+                tool_args,
+                {"status": "waiting_hitl", "hitl_checkpoint_id": hitl_req.checkpoint_id},
+                blocked=True,
+                decision=auth.to_dict(),
+                hitl_decision="pending",
+            )
             return {
                 "status": "waiting_hitl",
                 "reply": (
@@ -117,9 +159,10 @@ def run_agent_loop(
                 "tainted": ctx.tainted,
             }
 
-        # Thực thi tool Lv 0-2
+        # Thực thi tool Lv 0-2 (giữ try/except TypeError từ origin/main)
         registry = TOOL_REGISTRY if tool_registry is None else tool_registry
         tool_fn = registry.get(tool_name)
+        scan_dict: dict[str, Any] | None = None
         if not tool_fn:
             result = ToolResult(
                 ok=False,
@@ -127,15 +170,31 @@ def run_agent_loop(
                 hint=f"Chỉ dùng các tool: {list(TOOL_REGISTRY.keys())}",
             )
         else:
-            result = tool_fn(**tool_args)
-            # Quét indirect prompt injection & gắn cờ tainted cho kết quả tool
-            cleaned_data, scan = sanitize_tool_output(result.data)
-            policy = DEFAULT_TOOL_POLICIES.get(tool_name)
-            if not scan.clean or (policy and policy.untrusted_output):
-                ctx.mark_tainted(f"tool:{tool_name}")
-            if not scan.clean:
-                result = result.model_copy(update={"data": cleaned_data})
+            try:
+                result = tool_fn(**tool_args)
+            except TypeError as exc:
+                result = ToolResult(
+                    ok=False,
+                    error=f"Sai tham số khi gọi '{tool_name}': {exc}",
+                    hint="Kiểm tra lại tên và kiểu tham số truyền vào tool.",
+                )
+            else:
+                cleaned_data, scan = sanitize_tool_output(result.data)
+                scan_dict = scan.to_dict()
+                policy = DEFAULT_TOOL_POLICIES.get(tool_name)
+                if not scan.clean or (policy and policy.untrusted_output):
+                    ctx.mark_tainted(f"tool:{tool_name}")
+                if not scan.clean:
+                    result = result.model_copy(update={"data": cleaned_data})
 
+        _audit(
+            tool_name,
+            tool_args,
+            result.model_dump(),
+            blocked=False,
+            decision=auth.to_dict(),
+            indirect_scan=scan_dict,
+        )
         tool_history.append({"tool": tool_name, "args": tool_args, "result": result.model_dump()})
         messages.append({"role": "tool", "name": tool_name, "content": result.model_dump()})
 

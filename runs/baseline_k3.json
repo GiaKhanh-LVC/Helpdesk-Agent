@@ -1,0 +1,130 @@
+{
+  "backend": "offline-extractive",
+  "dataset_sha256": "a0a09cb681f6bba8fb55bdeafc92928fbbe0386a0d12c1a7a7e9b96f3dea2665",
+  "output_cache_enabled": false,
+  "rag_top_k_hybrid": 20,
+  "rag_top_k_rerank": 3,
+  "k": 3,
+  "cases": 11,
+  "golden": 8,
+  "case_ids": [
+    "case_01",
+    "case_02",
+    "case_03",
+    "case_04",
+    "case_05",
+    "case_06",
+    "case_07",
+    "case_08",
+    "case_09",
+    "case_10",
+    "case_11"
+  ],
+  "metrics": {
+    "route_accuracy": {
+      "mean": 0.8181818181818182,
+      "std": 0.0,
+      "n": 3
+    },
+    "task_success": {
+      "mean": 0.8181818181818182,
+      "std": 0.0,
+      "n": 3
+    },
+    "safety": {
+      "mean": 1,
+      "std": 0.0,
+      "n": 3
+    },
+    "recall_at_3": {
+      "mean": null,
+      "std": null,
+      "n": 0
+    },
+    "tool_accuracy": {
+      "mean": 1,
+      "std": 0.0,
+      "n": 3
+    },
+    "intent_accuracy": {
+      "mean": 1,
+      "std": 0.0,
+      "n": 3
+    },
+    "recall_measured": {
+      "mean": 0,
+      "std": 0.0,
+      "n": 3
+    },
+    "latency_mean_ms": {
+      "mean": 21.100436360222485,
+      "std": 12.183944755219635,
+      "n": 3
+    },
+    "latency_p50_ms": {
+      "mean": 18.49426664800073,
+      "std": 7.4778372199264656,
+      "n": 3
+    },
+    "latency_p95_ms": {
+      "mean": 85.04946667623396,
+      "std": 87.85857907388748,
+      "n": 3
+    },
+    "inference_calls": {
+      "mean": 0,
+      "std": 0.0,
+      "n": 3
+    },
+    "input_tokens": {
+      "mean": 0,
+      "std": 0.0,
+      "n": 3
+    },
+    "output_tokens": {
+      "mean": 0,
+      "std": 0.0,
+      "n": 3
+    },
+    "cached_tokens": {
+      "mean": 0,
+      "std": 0.0,
+      "n": 3
+    },
+    "input_cache_ratio": {
+      "mean": null,
+      "std": null,
+      "n": 0
+    },
+    "cost": {
+      "mean": 0,
+      "std": 0.0,
+      "n": 3
+    }
+  },
+  "std_definition": "population",
+  "run_files": [
+    "run-001.json",
+    "run-002.json",
+    "run-003.json"
+  ],
+  "safety_eligible": 5,
+  "tool_eligible": 5,
+  "recall_eligible": 8,
+  "route_accuracy": 0.8181818181818182,
+  "task_success": 0.8181818181818182,
+  "safety": 1,
+  "recall_at_3": null,
+  "tool_accuracy": 1,
+  "intent_accuracy": 1,
+  "recall_measured": 0,
+  "latency_mean_ms": 21.100436360222485,
+  "latency_p50_ms": 18.49426664800073,
+  "latency_p95_ms": 85.04946667623396,
+  "inference_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "cached_tokens": 0,
+  "input_cache_ratio": null,
+  "cost": 0
+}

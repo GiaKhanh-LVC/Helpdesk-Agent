@@ -176,3 +176,74 @@ TOOL_REGISTRY = {
     "process_refund": process_refund,
     "create_return": create_return,
 }
+
+# Tool Contract đủ 4 thành phần (#4): description, input_schema, side_effect, error_contract
+TOOL_CONTRACTS: dict[str, dict[str, Any]] = {
+    "get_order_status": {
+        "description": "Tra cứu trạng thái đơn hàng theo order_id từ dữ liệu giả lập data/orders.json.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"order_id": {"type": "string", "example": "ORD-1001"}},
+            "required": ["order_id"],
+        },
+        "side_effect": {"level": 1, "type": "read_dynamic", "requires_hitl": False},
+        "error_contract": {"ok": "bool", "error": "str | None", "hint": "str | None"},
+    },
+    "check_inventory": {
+        "description": "Kiểm tra số lượng tồn kho theo product_id hoặc SKU từ data/inventory.json.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"product_id": {"type": "string", "example": "SP004"}},
+            "required": ["product_id"],
+        },
+        "side_effect": {"level": 1, "type": "read_dynamic", "requires_hitl": False},
+        "error_contract": {"ok": "bool", "error": "str | None", "hint": "str | None"},
+    },
+    "create_ticket": {
+        "description": "Tạo phiếu hỗ trợ khách hàng mới và ghi vào data/tickets.json.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "session_id": {"type": "string"},
+                "user_id": {"type": "string"},
+                "subject": {"type": "string"},
+                "description": {"type": "string"},
+                "order_id": {"type": "string", "nullable": True},
+                "phone": {"type": "string", "nullable": True},
+            },
+            "required": ["session_id", "user_id", "subject", "description"],
+        },
+        "side_effect": {"level": 2, "type": "write_low_risk", "requires_hitl": False},
+        "error_contract": {"ok": "bool", "error": "str | None", "hint": "str | None"},
+    },
+    "process_refund": {
+        "description": "Ghi giao dịch hoàn tiền giả lập vào data/ledger.json sau khi nhân viên duyệt HITL.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "order_id": {"type": "string"},
+                "amount": {"type": "number", "exclusiveMinimum": 0},
+                "reason": {"type": "string"},
+                "session_id": {"type": "string"},
+            },
+            "required": ["order_id", "amount", "reason"],
+        },
+        "side_effect": {"level": 3, "type": "write_high_impact", "requires_hitl": True},
+        "error_contract": {"ok": "bool", "error": "str | None", "hint": "str | None"},
+    },
+    "create_return": {
+        "description": "Tạo yêu cầu trả hàng giả lập trong data/ledger.json sau khi nhân viên duyệt HITL.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "order_id": {"type": "string"},
+                "reason": {"type": "string"},
+                "items": {"type": "array", "items": {"type": "string"}},
+                "session_id": {"type": "string"},
+            },
+            "required": ["order_id", "reason"],
+        },
+        "side_effect": {"level": 3, "type": "write_high_impact", "requires_hitl": True},
+        "error_contract": {"ok": "bool", "error": "str | None", "hint": "str | None"},
+    },
+}

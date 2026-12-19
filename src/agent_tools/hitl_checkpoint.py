@@ -5,9 +5,10 @@ import uuid
 from pathlib import Path
 from typing import Any, Literal
 
-from src.core.config import LEDGER_FILE, MEMORY_DIR
+from src.core.config import AUDIT_LOG_FILE, LEDGER_FILE, MEMORY_DIR
 from src.core.contracts import HITLRequest, ToolResult
 from src.agent_tools.local_tools import create_return, process_refund
+from src.security_memory.audit_logger import log_tool_call
 
 DEFAULT_CHECKPOINT_FILE = MEMORY_DIR / "hitl_checkpoints.json"
 
@@ -52,6 +53,7 @@ def resolve_checkpoint(
     decision: Literal["approved", "rejected"],
     checkpoint_file: Path = DEFAULT_CHECKPOINT_FILE,
     ledger_file: Path = LEDGER_FILE,
+    audit_log_path: Path | None = AUDIT_LOG_FILE,
 ) -> dict[str, Any]:
     """Xử lý quyết định Approve/Reject của nhân viên cho checkpoint Lv 3."""
     store = _load_checkpoints(checkpoint_file)
@@ -80,6 +82,18 @@ def resolve_checkpoint(
 
     store[checkpoint_id] = record
     _save_checkpoints(checkpoint_file, store)
+
+    if audit_log_path is not None:
+        log_tool_call(
+            session_id=record["session_id"],
+            tool_name=record["tool_name"],
+            args=dict(record["tool_args"]),
+            result=tool_result.model_dump() if tool_result else {"status": "rejected_no_write"},
+            tainted=False,
+            blocked=(decision == "rejected"),
+            hitl_decision=decision,
+            path=audit_log_path,
+        )
 
     return {
         "ok": True,

@@ -9,10 +9,13 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from src.core.config import AUDIT_LOG_FILE
 from src.security_memory.redactor import redact
+
+_AUDIT_LOCK = Lock()
 
 
 def log_event(event: str, details: dict[str, Any] | None = None, *, path: Path = AUDIT_LOG_FILE) -> dict[str, Any]:
@@ -20,9 +23,10 @@ def log_event(event: str, details: dict[str, Any] | None = None, *, path: Path =
         raise ValueError("event must be nonempty")
     record = {"timestamp": datetime.now(timezone.utc).isoformat(), "event": event, "details": redact(details or {})}
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+    with _AUDIT_LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
     return record
 
 def log_tool_call(
@@ -98,9 +102,10 @@ class AuditLogger:
             "event": event,
             "details": redact(details or {}, include_pii=self.include_pii_redaction),
         }
-        self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.log_path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+        with _AUDIT_LOCK:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.log_path.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
         return record
 
     def log_tool_call(
