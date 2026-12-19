@@ -4,10 +4,11 @@ from datetime import datetime
 from src.llm_eval.keep_warm import scheduler
 from src.core.contracts import ChatRequest, ChatResponse
 from src.llm_eval.service import Service
+from src.llm_eval.llm_core import configured_core
 
 
 def create_app(service=None, keep_warm=None, interval_seconds=300):
-    service = service or Service()
+    service = service if service is not None else Service(core=configured_core())
     if interval_seconds <= 0:
         raise ValueError("interval_seconds must be positive")
 
