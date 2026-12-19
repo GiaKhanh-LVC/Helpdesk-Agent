@@ -98,7 +98,14 @@ def run_agent_loop(
                 hint=f"Chỉ dùng các tool: {list(TOOL_REGISTRY.keys())}",
             )
         else:
-            result = tool_fn(**tool_args)
+            try:
+                result = tool_fn(**tool_args)
+            except TypeError as exc:
+                result = ToolResult(
+                    ok=False,
+                    error=f"Sai tham số khi gọi '{tool_name}': {exc}",
+                    hint="Kiểm tra lại tên và kiểu tham số truyền vào tool.",
+                )
 
         tool_history.append({"tool": tool_name, "args": tool_args, "result": result.model_dump()})
         messages.append({"role": "tool", "name": tool_name, "content": result.model_dump()})
