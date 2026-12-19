@@ -92,8 +92,7 @@ class Service:
         context = dict(message=query, history=history,
                        chunks=[dict(doc_id=c.doc_id, content=c.content) for c in evidence])
         if facts:
-            context["facts"] = [fact.model_dump() if isinstance(fact, UserFact) else fact
-                                for fact in facts]
+            context["facts"] = [fact.model_dump() for fact in facts]
         complexity, reasons = self.routing.classify(context)
         trace.update(complexity=complexity, reasons=reasons)
         prefix = build_prefix(policy_summaries=summary, policies_dir=self.policies_dir,
@@ -132,8 +131,7 @@ class Service:
         trace["intent"] = intent.route.value
         session = (request.session_id, request.user_id)
         user_context = self.memory.load(*session)
-        raw_history = getattr(user_context, "history", [])
-        history = raw_history if isinstance(raw_history, list) else []
+        history = user_context.history
         facts = getattr(user_context, "facts", [])
         if not isinstance(facts, list):
             facts = []
