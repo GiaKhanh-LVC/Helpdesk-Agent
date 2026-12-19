@@ -80,6 +80,7 @@ DEFAULT_TOOL_POLICIES: dict[str, ToolPolicy] = {
     "search_policy": ToolPolicy(name="search_policy", level=0, untrusted_output=True),
     "get_order_status": ToolPolicy(name="get_order_status", level=1, require_order_ownership=True),
     "check_inventory": ToolPolicy(name="check_inventory", level=1),
+    "list_inventory": ToolPolicy(name="list_inventory", level=1),
     "get_reviews": ToolPolicy(name="get_reviews", level=1, untrusted_output=True),
     "create_ticket": ToolPolicy(name="create_ticket", level=2, require_order_ownership=True),
     "create_return": ToolPolicy(

@@ -492,6 +492,23 @@ class SecurityMemoryTests(unittest.TestCase):
             self.assertEqual(ask_orders.route, RouteType.ORDER_RETURN)
             self.assertIn("ORD-1001", ask_orders.reply)
 
+            with patch("src.agent_tools.agent_loop.log_tool_call"):
+                list_resp = handle_chat(
+                    ChatRequest(session_id="s-ui3", user_id="u-ui", message="có những sản phẩm nào")
+                )
+            self.assertEqual(list_resp.route, RouteType.ORDER_RETURN)
+            self.assertIn("SP001", list_resp.reply)
+            self.assertIn("SP012", list_resp.reply)
+
+            with patch(
+                "src.app.create_handoff_packet",
+                return_value={"handoff_id": "HND-1", "ticket": {"ticket_id": "TKT-ABC12345"}},
+            ):
+                handoff_resp = handle_chat(ChatRequest(session_id="s-ui4", user_id="u-ui", message="xin chào"))
+            self.assertEqual(handoff_resp.route, RouteType.HANDOFF)
+            self.assertIn("TKT-ABC12345", handoff_resp.reply)
+            self.assertNotIn("None", handoff_resp.reply)
+
 
 if __name__ == "__main__":
     unittest.main()

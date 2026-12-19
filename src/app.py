@@ -67,6 +67,19 @@ def _make_local_agent_llm(intent: IntentSchema, session_id: str, user_id: str):
                         f"giá {data.get('price'):,}đ ({data.get('status')})."
                     ),
                 }
+            if tool_name == "list_inventory":
+                items = data if isinstance(data, list) else []
+                if not items:
+                    return {"type": "final", "reply": "Hiện chưa có sản phẩm nào trong kho."}
+                lines = [
+                    f"• {item.get('product_id')} — {item.get('name')}: "
+                    f"{item.get('price'):,}đ (còn {item.get('stock')})"
+                    for item in items
+                ]
+                return {
+                    "type": "final",
+                    "reply": "Danh sách sản phẩm hiện có:\n" + "\n".join(lines),
+                }
             if tool_name == "get_order_status":
                 return {
                     "type": "final",
@@ -117,6 +130,14 @@ def _make_local_agent_llm(intent: IntentSchema, session_id: str, user_id: str):
                     "order_id": intent.order_id,
                     "phone": intent.phone,
                 },
+            }
+        if not intent.product_id and any(
+            k in lower for k in ("sản phẩm nào", "sản phẩm gì", "danh sách sản phẩm", "bán những gì", "san pham nao")
+        ):
+            return {
+                "type": "tool_call",
+                "tool_name": "list_inventory",
+                "args": {},
             }
         if intent.product_id or "tồn kho" in lower or "còn hàng" in lower or "hết hàng" in lower:
             return {
@@ -213,8 +234,9 @@ def handle_chat(req: ChatRequest) -> ChatResponse:
                 "blocked": False,
             },
         )
+        ticket_id = (packet.get("ticket") or {}).get("ticket_id") or packet.get("handoff_id")
         return ChatResponse(
-            reply=f"Mình đã chuyển yêu cầu sang nhân viên hỗ trợ (Ticket: {packet.get('ticket_id')}).",
+            reply=f"Mình đã chuyển yêu cầu sang nhân viên hỗ trợ (Ticket: {ticket_id}).",
             route=RouteType.HANDOFF,
             tool_status="handoff",
         )

@@ -68,6 +68,12 @@ def check_inventory(product_id: str, inventory_file: Path = INVENTORY_FILE) -> T
     )
 
 
+def list_inventory(inventory_file: Path = INVENTORY_FILE) -> ToolResult:
+    """Liệt kê toàn bộ danh sách sản phẩm trong kho giả lập."""
+    items = _read_json(inventory_file, default=[])
+    return ToolResult(ok=True, data=items)
+
+
 # --- Lv 2: Write Tool ---
 
 def create_ticket(
@@ -172,6 +178,7 @@ def create_return(
 TOOL_REGISTRY = {
     "get_order_status": get_order_status,
     "check_inventory": check_inventory,
+    "list_inventory": list_inventory,
     "create_ticket": create_ticket,
     "process_refund": process_refund,
     "create_return": create_return,
@@ -196,6 +203,12 @@ TOOL_CONTRACTS: dict[str, dict[str, Any]] = {
             "properties": {"product_id": {"type": "string", "example": "SP004"}},
             "required": ["product_id"],
         },
+        "side_effect": {"level": 1, "type": "read_dynamic", "requires_hitl": False},
+        "error_contract": {"ok": "bool", "error": "str | None", "hint": "str | None"},
+    },
+    "list_inventory": {
+        "description": "Liệt kê toàn bộ sản phẩm hiện có trong data/inventory.json.",
+        "input_schema": {"type": "object", "properties": {}, "required": []},
         "side_effect": {"level": 1, "type": "read_dynamic", "requires_hitl": False},
         "error_contract": {"ok": "bool", "error": "str | None", "hint": "str | None"},
     },
