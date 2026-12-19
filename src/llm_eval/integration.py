@@ -1,8 +1,11 @@
 """Adapters for the local policy index and the checkpoint-gated agent."""
 import json
 import re
+import sqlite3
+import tempfile
 from functools import partial
 from pathlib import Path
+from threading import RLock
 
 from src.agent_tools.agent_loop import run_agent_loop
 from src.agent_tools.local_tools import TOOL_REGISTRY, get_order_status
@@ -20,35 +23,61 @@ class PolicyBackend:
         self.use_cache = cache
         self.index = None
         self.cache = None
+        self.lock = RLock()
+        self._staging = None
+        self.prefix_summaries = ""
 
     def retrieve(self, query):
-        if self.index is None:
+        with self.lock:
             try:
                 from src.rag_cache import PolicyOutputCache, PolicyRetriever, ingest_policies
                 from src.rag_cache.ingest import compute_policy_version, load_documents
-                folder = self.data / "index"
                 policies = self.data / "policies"
-                version = compute_policy_version(load_documents(policies))
-                meta = folder / "chunks_meta.json"
-                current = (meta.exists() and (folder / "faiss.index").exists()
-                           and (folder / "bm25.pkl").exists()
-                           and json.loads(meta.read_bytes()).get("policy_version") == version)
-                if not current:
-                    ingest_policies(policies, folder)
-                index = PolicyRetriever(folder)
-                if self.use_cache:
-                    self.cache = PolicyOutputCache(folder / "policy_cache.db",
-                                                  embedding_model_name=index.embedding_model_name)
-                    self.cache.invalidate_old(index.policy_version)
-                self.index = index
-            except (ImportError, OSError) as exc:
-                raise RagUnavailable(str(exc)) from exc
-        return self.index.retrieve(query)
+                documents = load_documents(policies)
+                version = compute_policy_version(documents)
+                if self.index is None or self.index.policy_version != version:
+                    with tempfile.TemporaryDirectory() as staging:
+                        source = Path(staging) / "policies"
+                        for doc in documents:
+                            target = source / doc["metadata"]["source"]
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_text(doc["content"], encoding="utf-8")
+                        self._replace_index(source, version, ingest_policies, PolicyRetriever, PolicyOutputCache)
+                        self.prefix_summaries = "\n".join(d["metadata"]["title"] for d in documents)
+                return self.index.retrieve(query)
+            except (ImportError, OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+                raise RagUnavailable("Policy retrieval unavailable") from exc
+
+    def _replace_index(self, source, version, ingest, retriever, cache_factory):
+        staging = tempfile.TemporaryDirectory()
+        candidate_cache = None
+        try:
+            folder = Path(staging.name)
+            # Build from a captured copy, then publish only a complete generation.
+            ingest(source, folder)
+            index = retriever(folder)
+            if index.policy_version != version:
+                raise ValueError("Policy generation mismatch")
+            if self.use_cache:
+                candidate_cache = cache_factory(folder / "policy_cache.db",
+                                                embedding_model_name=index.embedding_model_name)
+        except Exception:
+            if candidate_cache is not None:
+                candidate_cache.close()
+            staging.cleanup()
+            raise
+        self.close()
+        self.index, self.cache, self._staging = index, candidate_cache, staging
 
     def close(self):
-        if self.cache is not None:
-            self.cache.close()
-        self.index = self.cache = None
+        with self.lock:
+            if self.cache is not None:
+                self.cache.close()
+            self.index = self.cache = None
+            self.prefix_summaries = ""
+            if self._staging is not None:
+                self._staging.cleanup()
+                self._staging = None
 
 
 def agent_adapter(data_dir, core):
