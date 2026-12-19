@@ -9,6 +9,7 @@ from threading import RLock
 
 from src.agent_tools.agent_loop import run_agent_loop
 from src.agent_tools.local_tools import TOOL_REGISTRY, get_order_status
+from src.core.config import AUDIT_LOG_FILE, DATA_DIR
 from src.core.contracts import HITLRequest, ToolResult
 from src.security_memory.redactor import redact_text
 
@@ -80,10 +81,15 @@ class PolicyBackend:
                 self._staging = None
 
 
-def agent_adapter(data_dir, core):
+def agent_adapter(data_dir, core, audit_log_path=None):
     data = Path(data_dir)
     checkpoints = data / "memory" / "hitl_checkpoints.json"
     tickets = data / "tickets.json"
+    log_path = (
+        Path(audit_log_path)
+        if audit_log_path is not None
+        else (AUDIT_LOG_FILE if data.resolve() == DATA_DIR.resolve() else data / "audit.jsonl")
+    )
     registry = dict(TOOL_REGISTRY)
     for tool, params in {
         "get_order_status": {"orders_file": data / "orders.json"},
@@ -132,7 +138,8 @@ def agent_adapter(data_dir, core):
             return dict(type="final", reply="")
 
         result = run_agent_loop(intent, message, request.session_id, request.user_id, decide,
-                                tickets_file=tickets, checkpoint_file=checkpoints, tool_registry=registry)
+                                tickets_file=tickets, checkpoint_file=checkpoints,
+                                tool_registry=registry, audit_log_path=log_path)
         if result["status"] == "waiting_hitl":
             record = json.loads(checkpoints.read_text(encoding="utf-8"))[result["hitl_checkpoint_id"]]
             checkpoint = HITLRequest.model_validate(record)

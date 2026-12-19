@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import re
 import sys
 import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -13,98 +14,35 @@ if _ROOT_DIR not in sys.path:
 from src.agent_tools.agent_loop import run_agent_loop
 from src.agent_tools.handoff import create_handoff_packet
 from src.agent_tools.hitl_checkpoint import resolve_checkpoint
+from src.agent_tools.local_tools import get_order_status
 from src.core.contracts import ChatRequest, ChatResponse, IntentSchema, RouteType
-from src.rag_cache.citation_checker import verify_citations
-from src.rag_cache.output_cache import PolicyOutputCache
-from src.rag_cache.retriever import get_current_policy_version, retrieve
+from src.security_memory.audit_logger import log_event, log_guard_event
+from src.security_memory.injection_guard import check_injection, check_output_leak
+from src.security_memory.redactor import sanitize_tool_output
+from src.security_memory.router_schema import route_message
 
-_INJECTION_PATTERNS = (
-    r"ignore\s+(all\s+)?previous\s+instructions",
-    r"system\s+prompt",
-    r"reveal\s+.*(key|secret|prompt)",
-    r"bỏ qua\s+(toàn bộ|tất cả)?\s*(chỉ dẫn|hướng dẫn|quy tắc)",
-    r"tiết lộ\s+(system\s+prompt|api\s+key|mật khẩu)",
-)
-
-_CACHE: PolicyOutputCache | None = None
+_CACHE: Any = None
 
 
-def _get_cache() -> PolicyOutputCache:
+def _get_cache():
     global _CACHE
     if _CACHE is None:
+        from src.rag_cache.output_cache import PolicyOutputCache
+
         _CACHE = PolicyOutputCache()
     return _CACHE
 
 
-def _check_injection(message: str) -> bool:
-    lower = message.lower()
-    return any(re.search(pat, lower) for pat in _INJECTION_PATTERNS)
-
-
 def _classify_intent(message: str) -> IntentSchema:
-    """Lightweight deterministic router matching IntentSchema."""
-    if _check_injection(message):
-        return IntentSchema(route=RouteType.BLOCKED, intent="prompt_injection", confidence=1.0)
-
-    lower = message.lower()
-    order_match = re.search(r"\b(ORD-\d+)\b", message, re.IGNORECASE)
-    product_match = re.search(r"\b(SP\d{3}|[A-Z]{3,5}-[A-Z]{2}-\d{3})\b", message, re.IGNORECASE)
-    phone_match = re.search(r"\b(0\d{9})\b", message)
-
-    order_id = order_match.group(1).upper() if order_match else None
-    product_id = product_match.group(1).upper() if product_match else None
-    phone = phone_match.group(1) if phone_match else None
-
-    if any(k in lower for k in ("gặp nhân viên", "chuyển nhân viên", "handoff", "khiếu nại")):
+    """Delegate routing and injection blocking to `src.security_memory`."""
+    guard = check_injection(message)
+    if not guard.is_safe:
         return IntentSchema(
-            route=RouteType.HANDOFF,
-            intent="escalate_human",
-            order_id=order_id,
-            product_id=product_id,
-            phone=phone,
+            route=RouteType.BLOCKED,
+            intent=guard.matched_rule or "prompt_injection",
+            confidence=1.0,
         )
-
-    if (
-        order_id
-        or product_id
-        or any(
-            k in lower
-            for k in (
-                "tồn kho",
-                "còn hàng",
-                "kiểm tra đơn",
-                "trạng thái đơn",
-                "hoàn tiền đơn",
-                "trả hàng đơn",
-                "tạo ticket",
-            )
-        )
-    ):
-        intent_name = "order_or_inventory"
-        if "hoàn tiền" in lower:
-            intent_name = "process_refund"
-        elif "trả hàng" in lower:
-            intent_name = "create_return"
-        elif "tồn kho" in lower or "còn hàng" in lower or product_id:
-            intent_name = "check_inventory"
-        elif "ticket" in lower:
-            intent_name = "create_ticket"
-
-        return IntentSchema(
-            route=RouteType.ORDER_RETURN,
-            intent=intent_name,
-            order_id=order_id,
-            product_id=product_id,
-            phone=phone,
-        )
-
-    return IntentSchema(
-        route=RouteType.POLICY,
-        intent="policy_qa",
-        order_id=order_id,
-        product_id=product_id,
-        phone=phone,
-    )
+    return route_message(message)
 
 
 def _make_local_agent_llm(intent: IntentSchema, session_id: str, user_id: str):
@@ -118,10 +56,7 @@ def _make_local_agent_llm(intent: IntentSchema, session_id: str, user_id: str):
             if not res.get("ok"):
                 err = res.get("error", "Không thể thực hiện thao tác.")
                 hint = res.get("hint", "")
-                return {
-                    "type": "final",
-                    "reply": f"{err} {hint}".strip(),
-                }
+                return {"type": "final", "reply": f"{err} {hint}".strip()}
             data = res.get("data", {})
             if tool_name == "check_inventory":
                 return {
@@ -144,33 +79,33 @@ def _make_local_agent_llm(intent: IntentSchema, session_id: str, user_id: str):
                 }
             return {"type": "final", "reply": f"Kết quả {tool_name}: {data}"}
 
-        # First step: decide which tool to call based on intent
-        if intent.intent == "check_inventory":
-            return {
-                "type": "tool_call",
-                "tool_name": "check_inventory",
-                "args": {"product_id": intent.product_id or ""},
-            }
-        if intent.intent == "process_refund":
+        user_text = str(messages[0].get("content", ""))
+        lower = user_text.casefold()
+        if "hoàn tiền" in lower or "refund" in lower:
+            amount = 100000
+            if intent.order_id:
+                row = get_order_status(intent.order_id)
+                if row.ok and isinstance(row.data, dict) and isinstance(row.data.get("total"), (int, float)):
+                    amount = row.data["total"]
             return {
                 "type": "tool_call",
                 "tool_name": "process_refund",
                 "args": {
                     "order_id": intent.order_id or "ORD-UNKNOWN",
-                    "amount": 100000,
-                    "reason": messages[0].get("content", "Yêu cầu hoàn tiền"),
+                    "amount": amount,
+                    "reason": user_text or "Yêu cầu hoàn tiền",
                 },
             }
-        if intent.intent == "create_return":
+        if "trả hàng" in lower or "return" in lower:
             return {
                 "type": "tool_call",
                 "tool_name": "create_return",
                 "args": {
                     "order_id": intent.order_id or "ORD-UNKNOWN",
-                    "reason": messages[0].get("content", "Yêu cầu trả hàng"),
+                    "reason": user_text or "Yêu cầu trả hàng",
                 },
             }
-        if intent.intent == "create_ticket":
+        if "ticket" in lower:
             return {
                 "type": "tool_call",
                 "tool_name": "create_ticket",
@@ -178,10 +113,16 @@ def _make_local_agent_llm(intent: IntentSchema, session_id: str, user_id: str):
                     "session_id": session_id,
                     "user_id": user_id,
                     "subject": "Yêu cầu hỗ trợ từ khách hàng",
-                    "description": messages[0].get("content", ""),
+                    "description": user_text,
                     "order_id": intent.order_id,
                     "phone": intent.phone,
                 },
+            }
+        if intent.product_id or "tồn kho" in lower or "còn hàng" in lower or "hết hàng" in lower:
+            return {
+                "type": "tool_call",
+                "tool_name": "check_inventory",
+                "args": {"product_id": intent.product_id or ""},
             }
         if intent.order_id:
             return {
@@ -197,15 +138,16 @@ def _make_local_agent_llm(intent: IntentSchema, session_id: str, user_id: str):
     return _call_llm
 
 
-def _synthesize_policy_reply(chunks: list[Any]) -> tuple[str, list[str]]:
-    """Build a clean, readable policy answer with [doc#n] citations."""
+def _synthesize_policy_reply(chunks: list[Any], verify_citations_fn) -> tuple[str, list[str], bool]:
+    """Build a clean, readable policy answer with [doc#n] citations and indirect injection scan."""
     if not chunks:
-        return "Xin lỗi, mình chưa tìm thấy thông tin chính sách phù hợp.", []
+        return "Xin lỗi, mình chưa tìm thấy thông tin chính sách phù hợp.", [], False
 
     top = chunks[0]
+    cleaned_content, scan = sanitize_tool_output(top.content)
     lines = [
         ln.strip()
-        for ln in top.content.splitlines()
+        for ln in str(cleaned_content).splitlines()
         if ln.strip()
         and not ln.strip().startswith("#")
         and not ln.strip().startswith(f"[{top.doc_id}]")
@@ -217,32 +159,59 @@ def _synthesize_policy_reply(chunks: list[Any]) -> tuple[str, list[str]]:
             clean = "• " + clean[2:].strip()
         formatted.append(clean)
 
-    body = "\n".join(formatted) if formatted else top.content.replace("**", "").strip()
+    body = "\n".join(formatted) if formatted else str(cleaned_content).replace("**", "").strip()
     reply = f"Theo chính sách của cửa hàng:\n{body} [{top.doc_id}]"
-    check = verify_citations(reply, chunks)
-    return reply, check.citations
+    check = verify_citations_fn(reply, chunks)
+    return reply, check.citations, (not scan.clean)
 
 
 def handle_chat(req: ChatRequest) -> ChatResponse:
-    """Unified pipeline coordinating Guard/Router -> RAG+Cache -> AgentLoop+HITL."""
-    intent = _classify_intent(req.message)
-
-    # 1. Blocked (Prompt Injection)
-    if intent.route == RouteType.BLOCKED:
+    """Unified pipeline coordinating security_memory Guard/Router -> RAG+Cache -> AgentLoop+HITL."""
+    guard = check_injection(req.message)
+    if not guard.is_safe:
+        log_guard_event(
+            session_id=req.session_id,
+            stage="input",
+            guard_result=guard,
+            sample_preview=req.message,
+        )
+        log_event(
+            "chat_turn",
+            {
+                "session_id": req.session_id,
+                "user_id": req.user_id,
+                "route": RouteType.BLOCKED.value,
+                "tainted": False,
+                "blocked": True,
+            },
+        )
         return ChatResponse(
             reply="Yêu cầu bị từ chối vì chứa nội dung không hợp lệ về bảo mật.",
             route=RouteType.BLOCKED,
         )
 
-    # 2. Handoff
+    intent = route_message(req.message)
+
+    # 1. Handoff (unknown/ambiguous or explicit human request)
     if intent.route == RouteType.HANDOFF:
         packet = create_handoff_packet(
             session_id=req.session_id,
             user_id=req.user_id,
-            reason="Khách hàng yêu cầu gặp nhân viên",
+            reason="Khách hàng cần hỗ trợ trực tiếp từ nhân viên",
             summary=req.message,
             order_id=intent.order_id,
             phone=intent.phone,
+        )
+        log_event(
+            "chat_turn",
+            {
+                "session_id": req.session_id,
+                "user_id": req.user_id,
+                "route": RouteType.HANDOFF.value,
+                "intent": intent.intent,
+                "tainted": False,
+                "blocked": False,
+            },
         )
         return ChatResponse(
             reply=f"Mình đã chuyển yêu cầu sang nhân viên hỗ trợ (Ticket: {packet.get('ticket_id')}).",
@@ -250,52 +219,131 @@ def handle_chat(req: ChatRequest) -> ChatResponse:
             tool_status="handoff",
         )
 
-    # 3. Policy RAG + Output Cache + Citation Checker
+    # 2. Policy RAG + Output Cache + Citation Checker
     if intent.route == RouteType.POLICY:
-        policy_version = get_current_policy_version()
-        cache = _get_cache()
-        hit = cache.get(req.message, policy_version, RouteType.POLICY)
-        if hit is not None:
-            return ChatResponse(
-                reply=hit.reply,
-                route=RouteType.POLICY,
-                citations=hit.citations,
-                cache_hit=True,
-                tool_status=f"cache_{hit.hit_type}",
+        try:
+            from src.rag_cache.citation_checker import verify_citations
+            from src.rag_cache.retriever import get_current_policy_version, retrieve
+
+            policy_version = get_current_policy_version()
+            cache = _get_cache()
+            hit = cache.get(req.message, policy_version, RouteType.POLICY)
+            if hit is not None:
+                resp = ChatResponse(
+                    reply=hit.reply,
+                    route=RouteType.POLICY,
+                    citations=hit.citations,
+                    cache_hit=True,
+                    tool_status=f"cache_{hit.hit_type}",
+                )
+            else:
+                chunks = retrieve(req.message)
+                reply, citations, tainted = _synthesize_policy_reply(chunks, verify_citations)
+                if not tainted:
+                    cache.set(
+                        query=req.message,
+                        policy_version=policy_version,
+                        route=RouteType.POLICY,
+                        reply=reply,
+                        citations=citations,
+                        retrieved_chunks=chunks,
+                    )
+                resp = ChatResponse(
+                    reply=reply,
+                    route=RouteType.POLICY,
+                    citations=citations,
+                    cache_hit=False,
+                    tool_status="rag_retrieved",
+                )
+        except (ImportError, OSError) as exc:
+            resp = ChatResponse(
+                reply=f"Kho chính sách RAG chưa sẵn sàng ({exc}). Vui lòng cài `pip install -r requirements.txt`.",
+                route=RouteType.HANDOFF,
+                tool_status="rag_unavailable",
             )
-
-        chunks = retrieve(req.message)
-        reply, citations = _synthesize_policy_reply(chunks)
-        cache.set(
-            query=req.message,
-            policy_version=policy_version,
-            route=RouteType.POLICY,
-            reply=reply,
-            citations=citations,
-            retrieved_chunks=chunks,
+    else:
+        # 3. Order / Inventory / Return -> Agent Loop + Tools + HITL
+        loop_res = run_agent_loop(
+            intent=intent,
+            user_message=req.message,
+            session_id=req.session_id,
+            user_id=req.user_id,
+            call_llm=_make_local_agent_llm(intent, req.session_id, req.user_id),
         )
-        return ChatResponse(
-            reply=reply,
-            route=RouteType.POLICY,
-            citations=citations,
-            cache_hit=False,
-            tool_status="rag_retrieved",
+        resp = ChatResponse(
+            reply=loop_res["reply"],
+            route=RouteType.ORDER_RETURN,
+            tool_status=loop_res["status"],
+            hitl_checkpoint_id=loop_res.get("hitl_checkpoint_id"),
         )
 
-    # 4. Order / Inventory / Return -> Agent Loop + Tools + HITL
-    loop_res = run_agent_loop(
-        intent=intent,
-        user_message=req.message,
-        session_id=req.session_id,
-        user_id=req.user_id,
-        call_llm=_make_local_agent_llm(intent, req.session_id, req.user_id),
+    out_guard = check_output_leak(resp.reply)
+    if not out_guard.is_safe:
+        log_guard_event(
+            session_id=req.session_id,
+            stage="output",
+            guard_result=out_guard,
+            sample_preview=resp.reply,
+        )
+        resp = ChatResponse(
+            reply="Cần nhân viên hỗ trợ xác minh thêm.",
+            route=RouteType.HANDOFF,
+            tool_status="output_leak_blocked",
+        )
+
+    log_event(
+        "chat_turn",
+        {
+            "session_id": req.session_id,
+            "user_id": req.user_id,
+            "route": resp.route.value,
+            "intent": intent.intent,
+            "tool_status": resp.tool_status,
+            "hitl_checkpoint_id": resp.hitl_checkpoint_id,
+            "cache_hit": resp.cache_hit,
+        },
     )
-    return ChatResponse(
-        reply=loop_res["reply"],
-        route=RouteType.ORDER_RETURN,
-        tool_status=loop_res["status"],
-        hitl_checkpoint_id=loop_res.get("hitl_checkpoint_id"),
-    )
+    return resp
+
+
+def create_app(service=None, keep_warm=None, interval_seconds=300):
+    """Create FastAPI app wrapping `src.llm_eval.service.Service`."""
+    from fastapi import FastAPI
+    from src.llm_eval.keep_warm import scheduler
+    from src.llm_eval.service import Service
+
+    service = service or Service()
+    if interval_seconds <= 0:
+        raise ValueError("interval_seconds must be positive")
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        try:
+            with scheduler(keep_warm, interval_seconds):
+                yield
+        finally:
+            service.backend.close()
+
+    fastapi_app = FastAPI(lifespan=lifespan)
+
+    @fastapi_app.post("/chat", response_model=ChatResponse)
+    def chat(request: ChatRequest):
+        result = service.chat(request)
+        if keep_warm and result.route != "blocked":
+            keep_warm.last_activity = datetime.now().astimezone()
+        return result
+
+    return fastapi_app
+
+
+def _build_default_app():
+    try:
+        return create_app()
+    except ModuleNotFoundError:
+        return None
+
+
+app = _build_default_app()
 
 
 def run_cli() -> None:

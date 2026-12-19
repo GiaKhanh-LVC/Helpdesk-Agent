@@ -4,13 +4,14 @@ from inspect import signature
 from pathlib import Path
 from threading import Lock
 
-from src.core.config import DATA_DIR
+from src.core.config import AUDIT_LOG_FILE, DATA_DIR
 from src.core.contracts import ChatResponse, RouteType, UserFact
-from src.llm_eval.llm_core import LLMCore, ProviderUnavailable, RoutingPolicy, build_prefix
 from src.llm_eval.integration import PolicyBackend, RagUnavailable, agent_adapter
+from src.llm_eval.llm_core import LLMCore, ProviderUnavailable, RoutingPolicy, build_prefix
 from src.llm_eval.policy_reviewer import handoff, review_policy, review_tool
-from src.security_memory.injection_guard import check_injection
 from src.security_memory import injection_guard, redactor
+from src.security_memory.audit_logger import log_event, log_guard_event
+from src.security_memory.injection_guard import check_injection
 from src.security_memory.memory_store import MemoryStore
 from src.security_memory.redactor import redact_text
 from src.security_memory.router_schema import route_message
@@ -38,16 +39,21 @@ def evidence_lines(query, chunks):
 
 class Service:
     def __init__(self, memory=None, retriever=None, generator=None, agent=None, cache=True,
-                 routing=RoutingPolicy(), data_dir=DATA_DIR, core=None):
+                 routing=RoutingPolicy(), data_dir=DATA_DIR, core=None, audit_log_path=None):
         self.routing = routing
         data = Path(data_dir)
         self.policies_dir = data / "policies"
+        self.audit_log_path = (
+            Path(audit_log_path)
+            if audit_log_path is not None
+            else (AUDIT_LOG_FILE if data.resolve() == DATA_DIR.resolve() else data / "audit.jsonl")
+        )
         self.memory = memory if memory is not None else MemoryStore(data / "memory")
         self.backend = PolicyBackend(data, cache=cache)
         self.retrieve = retriever or self.backend.retrieve
         self.core = core or LLMCore()
         self.generate = generator or self.core.generate
-        self.agent = agent or agent_adapter(data, self.core)
+        self.agent = agent or agent_adapter(data, self.core, audit_log_path=self.audit_log_path)
         self.user_locks = tuple(Lock() for _ in range(64))
         self.tool_lock = Lock()
         self.router_accepts_llm = "llm_fn" in signature(route_message).parameters
@@ -77,10 +83,12 @@ class Service:
             hit = cache.get(query, version) if cache else None
             summary = self.backend.prefix_summaries if index is not None else None
         from src.rag_cache.citation_checker import verify_citations
+
         def review(text):
             if not verify_citations(text, chunks).is_valid:
                 return handoff()
             return review_policy(text, evidence)
+
         if hit:
             response = review(hit.reply)
             if response.route == RouteType.POLICY:
@@ -92,8 +100,9 @@ class Service:
         context = dict(message=query, history=history,
                        chunks=[dict(doc_id=c.doc_id, content=c.content) for c in evidence])
         if facts:
-            context["facts"] = [fact.model_dump() if isinstance(fact, UserFact) else fact
-                                for fact in facts]
+            context["facts"] = [
+                fact.model_dump() if hasattr(fact, "model_dump") else fact for fact in facts
+            ]
         complexity, reasons = self.routing.classify(context)
         trace.update(complexity=complexity, reasons=reasons)
         prefix = build_prefix(policy_summaries=summary, policies_dir=self.policies_dir,
@@ -114,13 +123,37 @@ class Service:
 
     def _chat(self, request, trace=None):
         trace = {} if trace is None else trace
-        if not check_injection(request.message).is_safe:
+        guard = check_injection(request.message)
+        if not guard.is_safe:
             trace["intent"] = "blocked"
+            log_guard_event(
+                session_id=request.session_id,
+                stage="input",
+                guard_result=guard,
+                sample_preview=request.message,
+                path=self.audit_log_path,
+            )
+            log_event(
+                "chat_turn",
+                {
+                    "session_id": request.session_id,
+                    "user_id": request.user_id,
+                    "route": RouteType.BLOCKED.value,
+                    "tool": None,
+                    "tainted": False,
+                    "blocked": True,
+                },
+                path=self.audit_log_path,
+            )
             return ChatResponse(route=RouteType.BLOCKED, reply="Yêu cầu bị chặn.")
+
         def llm_router(prompt):
             try:
-                return self.core.generate(build_prefix(policies_dir=self.policies_dir),
-                                          {"message": redact_text(prompt), "history": []}, "low").text
+                return self.core.generate(
+                    build_prefix(policies_dir=self.policies_dir),
+                    {"message": redact_text(prompt), "history": []},
+                    "low",
+                ).text
             except ProviderUnavailable:
                 trace["router_error"] = "provider_unavailable"
                 return ""
@@ -133,15 +166,20 @@ class Service:
         session = (request.session_id, request.user_id)
         user_context = self.memory.load(*session)
         raw_history = getattr(user_context, "history", [])
+        raw_facts = getattr(user_context, "facts", [])
         history = raw_history if isinstance(raw_history, list) else []
-        facts = getattr(user_context, "facts", [])
-        if not isinstance(facts, list):
-            facts = []
+        facts = raw_facts if isinstance(raw_facts, list) else []
         if facts:
             trace["facts_loaded"] = len(facts)
         if self.router_accepts_llm and intent.order_id and hasattr(self.memory, "add_fact"):
-            self.memory.add_fact(*session, UserFact(fact=f"recent_order_id={intent.order_id}",
-                                                   source="user", date=date.today().isoformat()))
+            self.memory.add_fact(
+                *session,
+                UserFact(
+                    fact=f"recent_order_id={intent.order_id}",
+                    source="user",
+                    date=date.today().isoformat(),
+                ),
+            )
         response = handoff()
         if intent.route == RouteType.POLICY:
             try:
@@ -163,9 +201,34 @@ class Service:
             else:
                 response = review_tool(result, checkpoint)
         leak_check = getattr(injection_guard, "check_output_leak", None)
-        if leak_check and not leak_check(response.reply).is_safe:
-            trace["output_leak_blocked"] = True
-            response = handoff()
+        if leak_check:
+            out_guard = leak_check(response.reply)
+            if not out_guard.is_safe:
+                trace["output_leak_blocked"] = True
+                log_guard_event(
+                    session_id=request.session_id,
+                    stage="output",
+                    guard_result=out_guard,
+                    sample_preview=response.reply,
+                    path=self.audit_log_path,
+                )
+                response = handoff()
+        log_event(
+            "chat_turn",
+            {
+                "session_id": request.session_id,
+                "user_id": request.user_id,
+                "route": response.route.value,
+                "intent": trace.get("intent"),
+                "tool": trace.get("tool"),
+                "tool_status": response.tool_status,
+                "hitl_checkpoint_id": response.hitl_checkpoint_id,
+                "tainted": bool(trace.get("tainted")),
+                "cache_hit": response.cache_hit,
+                "output_leak_blocked": bool(trace.get("output_leak_blocked")),
+            },
+            path=self.audit_log_path,
+        )
         self.memory.add_message(*session, "user", redact_text(request.message))
         self.memory.add_message(*session, "assistant", redact_text(response.reply))
         return response
