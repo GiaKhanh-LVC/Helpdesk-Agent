@@ -1,6 +1,0 @@
-.env
-data/index/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-logs/runs/
