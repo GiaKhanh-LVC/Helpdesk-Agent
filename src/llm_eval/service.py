@@ -1,4 +1,3 @@
-from datetime import date
 import re
 from datetime import date
 from inspect import signature
@@ -7,20 +6,13 @@ from threading import Lock
 
 from src.core.config import DATA_DIR
 from src.core.contracts import ChatResponse, RouteType, UserFact
-<<<<<<< HEAD
-from src.llm_eval.llm_core import LLMCore, RoutingPolicy, build_prefix
 from src.llm_eval.integration import PolicyBackend, RagUnavailable, agent_adapter
-from src.llm_eval.policy_reviewer import handoff, review_policy, review_tool
-from src.security_memory.injection_guard import check_injection, check_output_leak
-=======
 from src.llm_eval.llm_core import LLMCore, ProviderUnavailable, RoutingPolicy, build_prefix
-from src.llm_eval.integration import PolicyBackend, RagUnavailable, agent_adapter
 from src.llm_eval.policy_reviewer import handoff, review_policy, review_tool
-from src.security_memory.injection_guard import check_injection
 from src.security_memory import injection_guard, redactor
->>>>>>> origin/main
+from src.security_memory.injection_guard import check_injection
 from src.security_memory.memory_store import MemoryStore
-from src.security_memory.redactor import redact_text, sanitize_tool_output
+from src.security_memory.redactor import redact_text
 from src.security_memory.router_schema import route_message
 
 
@@ -85,32 +77,12 @@ class Service:
             hit = cache.get(query, version) if cache else None
             summary = self.backend.prefix_summaries if index is not None else None
         from src.rag_cache.citation_checker import verify_citations
-<<<<<<< HEAD
-        raw_evidence = evidence_lines(query, chunks)
-        evidence = []
-        tainted_fields = []
-        tainted_reasons = []
-        for chunk in raw_evidence:
-            cleaned_content, scan = sanitize_tool_output(chunk.content)
-            if not scan.clean:
-                trace["tainted"] = True
-                tainted_fields.append(chunk.doc_id)
-                tainted_reasons.extend(scan.reasons)
-            evidence.append(chunk.model_copy(update={"content": cleaned_content}))
-        if tainted_fields:
-            trace["indirect_scan"] = {
-                "clean": False,
-                "flagged_fields": tainted_fields,
-                "reasons": list(dict.fromkeys(tainted_reasons)),
-            }
-        cache = self.backend.cache if not history and message == query and not trace.get("tainted") else None
-        version = chunks[0].policy_version
-=======
->>>>>>> origin/main
+
         def review(text):
             if not verify_citations(text, chunks).is_valid:
                 return handoff()
             return review_policy(text, evidence)
+
         if hit:
             response = review(hit.reply)
             if response.route == RouteType.POLICY:
@@ -122,13 +94,9 @@ class Service:
         context = dict(message=query, history=history,
                        chunks=[dict(doc_id=c.doc_id, content=c.content) for c in evidence])
         if facts:
-<<<<<<< HEAD
             context["facts"] = [
-                f.model_dump() if hasattr(f, "model_dump") else f for f in facts
+                fact.model_dump() if hasattr(fact, "model_dump") else fact for fact in facts
             ]
-=======
-            context["facts"] = [fact.model_dump() for fact in facts]
->>>>>>> origin/main
         complexity, reasons = self.routing.classify(context)
         trace.update(complexity=complexity, reasons=reasons)
         prefix = build_prefix(policy_summaries=summary, policies_dir=self.policies_dir,
@@ -152,44 +120,14 @@ class Service:
         if not check_injection(request.message).is_safe:
             trace["intent"] = "blocked"
             return ChatResponse(route=RouteType.BLOCKED, reply="Yêu cầu bị chặn.")
-<<<<<<< HEAD
 
-        llm_fn = None
-        if self.core.provider is not None:
-            def _llm_router(prompt):
-                return self.core.generate(
-                    build_prefix(),
-                    {"message": prompt, "history": []},
-                    "low",
-                ).text
-            llm_fn = _llm_router
-
-        intent = route_message(request.message, llm_fn=llm_fn)
-        trace["intent"] = intent.route.value
-        session = (request.session_id, request.user_id)
-        user_ctx = self.memory.load(*session)
-        raw_history = getattr(user_ctx, "history", [])
-        raw_facts = getattr(user_ctx, "facts", [])
-        history = raw_history if isinstance(raw_history, list) else []
-        facts = raw_facts if isinstance(raw_facts, list) else []
-        if facts:
-            trace["facts_loaded"] = len(facts)
-
-        if intent.order_id and hasattr(self.memory, "add_fact"):
-            self.memory.add_fact(
-                *session,
-                UserFact(
-                    fact=f"recent_order_id={intent.order_id}",
-                    source="user",
-                    date=date.today().isoformat(),
-                ),
-            )
-
-=======
         def llm_router(prompt):
             try:
-                return self.core.generate(build_prefix(policies_dir=self.policies_dir),
-                                          {"message": redact_text(prompt), "history": []}, "low").text
+                return self.core.generate(
+                    build_prefix(policies_dir=self.policies_dir),
+                    {"message": redact_text(prompt), "history": []},
+                    "low",
+                ).text
             except ProviderUnavailable:
                 trace["router_error"] = "provider_unavailable"
                 return ""
@@ -201,25 +139,27 @@ class Service:
         trace["intent"] = intent.route.value
         session = (request.session_id, request.user_id)
         user_context = self.memory.load(*session)
-        history = user_context.history
-        facts = getattr(user_context, "facts", [])
-        if not isinstance(facts, list):
-            facts = []
+        raw_history = getattr(user_context, "history", [])
+        raw_facts = getattr(user_context, "facts", [])
+        history = raw_history if isinstance(raw_history, list) else []
+        facts = raw_facts if isinstance(raw_facts, list) else []
         if facts:
             trace["facts_loaded"] = len(facts)
         if self.router_accepts_llm and intent.order_id and hasattr(self.memory, "add_fact"):
-            self.memory.add_fact(*session, UserFact(fact=f"recent_order_id={intent.order_id}",
-                                                   source="user", date=date.today().isoformat()))
->>>>>>> origin/main
+            self.memory.add_fact(
+                *session,
+                UserFact(
+                    fact=f"recent_order_id={intent.order_id}",
+                    source="user",
+                    date=date.today().isoformat(),
+                ),
+            )
         response = handoff()
         if intent.route == RouteType.POLICY:
             try:
                 response = self.policy(request.message, history, trace, facts=facts)
-<<<<<<< HEAD
-=======
             except ProviderUnavailable:
                 trace["policy_error"] = "provider_unavailable"
->>>>>>> origin/main
             except (RagUnavailable, ValueError) as exc:
                 trace["policy_error"] = str(exc)
         elif intent.route == RouteType.ORDER_RETURN and self.agent:
@@ -234,18 +174,10 @@ class Service:
                 response = handoff()
             else:
                 response = review_tool(result, checkpoint)
-<<<<<<< HEAD
-
-        if not check_output_leak(response.reply).is_safe:
-            trace["output_leak_blocked"] = True
-            response = handoff()
-
-=======
         leak_check = getattr(injection_guard, "check_output_leak", None)
         if leak_check and not leak_check(response.reply).is_safe:
             trace["output_leak_blocked"] = True
             response = handoff()
->>>>>>> origin/main
         self.memory.add_message(*session, "user", redact_text(request.message))
         self.memory.add_message(*session, "assistant", redact_text(response.reply))
         return response
