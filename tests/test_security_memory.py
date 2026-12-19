@@ -207,6 +207,19 @@ class SecurityMemoryTests(unittest.TestCase):
             with self.subTest(golden=row["id"]):
                 self.assertEqual(route_message(row["query"]).route, RouteType.POLICY)
 
+        rag_topic_queries = [
+            "Shop có hỗ trợ trả góp 0% qua thẻ Visa không?",
+            "Giao hỏa tốc nội thành TP.HCM đặt trước mấy giờ?",
+            "Chuột bị lỗi có được 1 đổi 1 không?",
+            "Mình muốn biết quy định đồng kiểm COD trước khi trả tiền.",
+            "Hạng Kim Cương có ưu đãi gì và voucher có dùng chung Flash Sale không?",
+            "Giờ làm việc tổng đài CSKH là khi nào?",
+        ]
+        for query in rag_topic_queries:
+            with self.subTest(rag_topic=query):
+                res = route_message(query)
+                self.assertEqual((res.route, res.confidence), (RouteType.POLICY, 0.9))
+
     def test_cascade_router_tiers_and_pydantic_retry(self):
         calls = 0
 
